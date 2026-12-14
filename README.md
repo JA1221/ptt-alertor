@@ -37,6 +37,26 @@ macOS 到 [docker.com](https://www.docker.com/products/docker-desktop/) 下載�
 
 > 第一次執行 `start.bat` 時會問要不要開機自動執行，選 Y 就好。之後想取消：工作管理員 → 啟動應用程式 → 停用「Ptt Alertor」。macOS：Docker Desktop → Settings → General → 勾選「Start Docker Desktop when you sign in」。
 
+## 架在 Synology NAS
+
+NAS 整天開著，比放在電腦上穩。需要能裝 Container Manager 的 x86 或 ARM64 機型（例如 DS220+），DSM 7.2 以上。
+
+1. 套件中心安裝 Container Manager
+2. 在 `docker` 共用資料夾建立 `ptt-alertor` 資料夾，放入：
+   - [`docker-compose.nas.yml`](docker-compose.nas.yml)，改名為 `docker-compose.yml`
+   - `.env`：複製 `.env.example`，可以只填 `TELEGRAM_TOKEN`，全空也行（之後在網頁設定）
+   - 一個空的 `data` 資料夾
+3. Container Manager → 專案 → 新增，路徑選這個資料夾，使用現有的 `docker-compose.yml`
+4. 打開 `http://NAS的IP:9090` 設定。從電腦搬過來的話：先在電腦備份，到 NAS 的狀態頁上傳還原，再執行電腦上的 `stop.bat`。同一個 bot 不能兩邊同時跑
+
+和電腦版不同的地方：
+
+- 狀態頁開放區網連線。狀態頁沒有密碼，**不要在路由器把 9090 轉發到外網**
+- 資料存在資料夾裡的 `data`，可以用 Hyper Backup 備份
+- 附 [Watchtower](https://github.com/nicholas-fedor/watchtower)：每天凌晨 4 點自動更新到最新的 1.x 版，只更新這個 bot，不會動到 NAS 上其他容器。想馬上更新：Container Manager → 映像 → `ghcr.io/ja1221/ptt-alertor` → 更新
+
+**app 紀錄一直出現 `Redis Unreachable ... i/o timeout`、狀態頁打不開？** DSM 防火牆擋住了容器之間的連線。控制台 → 安全性 → 防火牆 → 編輯規則 → 新增：連接埠「全部」、來源 IP 選子網路 `172.16.0.0`／`255.240.0.0`（Docker 內部網路）、動作「允許」，把它移到拒絕規則之上後儲存，再重新啟動 app 容器。
+
 ## 分享給朋友
 
 把 bot 連結 `https://t.me/你的bot帳號` 傳給朋友（狀態頁上也有）。朋友傳訊息給 bot 時，你會在 Telegram 收到「✅ 允許／❌ 拒絕」按鈕，狀態頁上也能按。
@@ -93,10 +113,11 @@ Telegram 裡也可以用指令：
 **9090 port 被占用？** 建立 `.env` 寫入 `PORT=9091`，網址改成 <http://localhost:9091>。
 
 **沒收到通知？**
-1. 傳「狀態」或看狀態頁，確認 PTT 和看板都正常
-2. 「📋 清單」→ 點看板 →「🧪 測試抓取」，看最新文章有沒有命中你的關鍵字
-3. 關鍵字比對的是**新文章的標題**（不分大小寫），舊文章和內文不會通知
-4. 曾經封鎖 bot 的話，傳任何訊息給 bot 就會恢復通知
+1. 先確認 bot 有在跑：狀態頁打不開、bot 不回訊息，就是沒在跑。最常見的是電腦重開機後 Docker Desktop 沒有自動啟動，執行一次 `start.bat`，開機自動執行選 Y。停止期間的新文章不會補發
+2. 傳「狀態」或看狀態頁，確認 PTT 和看板都正常
+3. 「📋 清單」→ 點看板 →「🧪 測試抓取」，看最新文章有沒有命中你的關鍵字
+4. 關鍵字比對的是**新文章的標題**（不分大小寫），舊文章和內文不會通知
+5. 曾經封鎖 bot 的話，傳任何訊息給 bot 就會恢復通知
 
 **出問題了？**
 - 狀態頁 <http://localhost:9090> 會列出問題；看板連續失敗 10 分鐘或 PTT 連不上時，bot 會通知管理員
@@ -113,7 +134,7 @@ Telegram 裡也可以用指令：
 | `PORT` | 網頁 port，預設 9090 |
 | `TZ` | 時區，預設 `Asia/Taipei` |
 
-狀態頁只開放本機連線。架在遠端伺服器時，用 SSH tunnel 開啟：`ssh -L 9090:localhost:9090 你的伺服器`。
+狀態頁只開放本機連線（NAS 版開放區網）。架在遠端伺服器時，用 SSH tunnel 開啟：`ssh -L 9090:localhost:9090 你的伺服器`。
 
 ## 開發
 

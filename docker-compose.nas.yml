@@ -1,0 +1,62 @@
+# Synology NAS 版（Container Manager），說明見 README「架在 Synology NAS」
+# 放到 NAS 的資料夾後改名為 docker-compose.yml，同資料夾要有 .env（可以是空的）
+# 設定頁：http://NAS的IP:9090（沒有密碼，不要在路由器把 9090 轉發到外網）
+name: ptt-alertor
+
+services:
+  app:
+    image: ghcr.io/ja1221/ptt-alertor:1
+    restart: unless-stopped
+    depends_on:
+      - redis
+    # Container Manager 的 docker compose 較舊，不支援 required: false 的寫法
+    env_file:
+      - .env
+    environment:
+      REDIS_ENDPOINT: redis
+      REDIS_PORT: "6379"
+      TZ: ${TZ:-Asia/Taipei}
+    ports:
+      # 區網可連；只想讓 NAS 本機連就改成 "127.0.0.1:${PORT:-9090}:9090"
+      - "${PORT:-9090}:9090"
+    labels:
+      # 讓 watchtower 自動更新這個容器
+      com.centurylinklabs.watchtower.enable: "true"
+    mem_limit: 128m
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  # 每天凌晨 4 點檢查 app 有沒有新的 1.x 版，有就自動更新並刪掉舊映像檔
+  # 只更新有上面 label 的容器，不會動到 NAS 上其他容器
+  # containrrr/watchtower 已停止維護，這是持續維護的分支
+  watchtower:
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TZ: ${TZ:-Asia/Taipei}
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      # 秒 分 時 日 月 星期
+      WATCHTOWER_SCHEDULE: "0 0 4 * * *"
+    mem_limit: 64m
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  redis:
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --save "" --maxmemory 64mb --maxmemory-policy noeviction
+    volumes:
+      # 資料存在這個資料夾的 data 裡，Hyper Backup 可以一起備份
+      - ./data:/data
+    mem_limit: 96m
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
